@@ -9,7 +9,7 @@
 #define OUTPUT_SIZE     9
 
 #define POPULATION_SIZE 10
-#define MUTATION_RATE   0.20f    // 20% change probability per weight index
+#define MUTATION_RATE   0.20f    // 20% chance probability per weight index
 #define MUTATION_RANGE  6        // Max step offset delta change
 
 // ============================================================================
@@ -42,6 +42,11 @@ int8_t W1_O[HIDDEN_SIZE][INPUT_SIZE], B1_O[HIDDEN_SIZE], W2_O[OUTPUT_SIZE][HIDDE
 uint32_t total_generations = 0;
 uint32_t total_games_played = 0;
 uint32_t network_mutations_count = 0;
+
+// Mutation tracking telemetry for the display [1, 2]
+String last_mutation_event = "None";
+uint16_t last_mutation_color = WHITE;
+int8_t last_mutated_layer = 0; // 1 = W1, 2 = W2
 
 // ============================================================================
 // 3. TFT GRAPHICS RENDERING INTERFACE
@@ -86,12 +91,11 @@ void update_screen_telemetry() {
     }
 
     // Draw Live Right Sidebar Logs Status Banner
-    M5Cardputer.Display.setCursor(105, 35);
+    M5Cardputer.Display.setCursor(105, 30);
     if (!game.game_over) {
         M5Cardputer.Display.setTextColor(CYAN);
         M5Cardputer.Display.printf("TURN: %s", game.is_x_turn ? "NN_X" : "NN_O");
     } else {
-        M5Cardputer.Display.setTextSize(1);
         if (game.status == 1) {
             M5Cardputer.Display.setTextColor(GREEN);
             M5Cardputer.Display.print("WINNER: NN_X!");
@@ -103,6 +107,26 @@ void update_screen_telemetry() {
             M5Cardputer.Display.print("STALEMATE DRAW");
         }
     }
+
+    // Draw Real-time Mutation Event Monitor Window [1, 2]
+    M5Cardputer.Display.drawFastHLine(105, 55, 130, DARKGREY);
+    M5Cardputer.Display.setTextColor(LIGHTGREY);
+    M5Cardputer.Display.setCursor(105, 63);
+    M5Cardputer.Display.print("LAST MUTATION:");
+    
+    M5Cardputer.Display.setTextColor(last_mutation_color);
+    M5Cardputer.Display.setCursor(105, 75);
+    M5Cardputer.Display.print(last_mutation_event);
+
+    // Draw Tiny Live Layer Mutation Visual Map [1, 2]
+    M5Cardputer.Display.setCursor(105, 95);
+    M5Cardputer.Display.setTextColor(DARKGREY);
+    M5Cardputer.Display.print("Layers: ");
+    
+    M5Cardputer.Display.setTextColor(last_mutated_layer == 1 ? last_mutation_color : DARKGREY);
+    M5Cardputer.Display.print("[W1] ");
+    M5Cardputer.Display.setTextColor(last_mutated_layer == 2 ? last_mutation_color : DARKGREY);
+    M5Cardputer.Display.print("[W2]");
 }
 
 // ============================================================================
@@ -154,20 +178,34 @@ int8_t calculate_calculated_nn_move(bool is_x, const int8_t board[INPUT_SIZE]) {
 // ============================================================================
 // 5. GENETIC REINFORCEMENT ENGINE & PERSISTENCE
 // ============================================================================
-void mutate_genome(Genome &child) {
+void mutate_genome(Genome &child, bool is_x) {
     network_mutations_count++;
+    int w1_muts = 0;
+    int w2_muts = 0;
+
     for (int i = 0; i < HIDDEN_SIZE; i++) {
         for (int j = 0; j < INPUT_SIZE; j++) {
-            if ((random(0, 100) / 100.0f) < MUTATION_RATE) child.w1[i][j] += random(-MUTATION_RANGE, MUTATION_RANGE + 1);
+            if ((random(0, 100) / 100.0f) < MUTATION_RATE) {
+                child.w1[i][j] += random(-MUTATION_RANGE, MUTATION_RANGE + 1);
+                w1_muts++;
+            }
         }
         if ((random(0, 100) / 100.0f) < MUTATION_RATE) child.b1[i] += random(-2, 3);
     }
     for (int i = 0; i < OUTPUT_SIZE; i++) {
         for (int j = 0; j < HIDDEN_SIZE; j++) {
-            if ((random(0, 100) / 100.0f) < MUTATION_RATE) child.w2[i][j] += random(-MUTATION_RANGE, MUTATION_RANGE + 1);
+            if ((random(0, 100) / 100.0f) < MUTATION_RATE) {
+                child.w2[i][j] += random(-MUTATION_RANGE, MUTATION_RANGE + 1);
+                w2_muts++;
+            }
         }
         if ((random(0, 100) / 100.0f) < MUTATION_RATE) child.b2[i] += random(-2, 3);
     }
+
+    // Capture mutation details for live telemetry display [1, 2]
+    last_mutation_color = is_x ? GREEN : RED;
+    last_mutated_layer = (w1_muts >= w2_muts) ? 1 : 2;
+    last_mutation_event = String(is_x ? "NN_X " : "NN_O ") + "W" + String(last_mutated_layer) + " (Δ" + String(max(w1_muts, w2_muts)) + ")";
 }
 
 void trigger_loss_mutation(bool mutate_x) {
@@ -175,13 +213,13 @@ void trigger_loss_mutation(bool mutate_x) {
     if (mutate_x) {
         memcpy(current.w1, W1_X, sizeof(W1_X)); memcpy(current.b1, B1_X, sizeof(B1_X));
         memcpy(current.w2, W2_X, sizeof(W2_X)); memcpy(current.b2, B2_X, sizeof(B2_X));
-        mutate_genome(current);
+        mutate_genome(current, true);
         memcpy(W1_X, current.w1, sizeof(W1_X)); memcpy(B1_X, current.b1, sizeof(B1_X));
         memcpy(W2_X, current.w2, sizeof(W2_X)); memcpy(B2_X, current.b2, sizeof(B2_X));
     } else {
         memcpy(current.w1, W1_O, sizeof(W1_O)); memcpy(current.b1, B1_O, sizeof(B1_O));
         memcpy(current.w2, W2_O, sizeof(W2_O)); memcpy(current.b2, B2_O, sizeof(B2_O));
-        mutate_genome(current);
+        mutate_genome(current, false);
         memcpy(W1_O, current.w1, sizeof(W1_O)); memcpy(B1_O, current.b1, sizeof(B1_O));
         memcpy(W2_O, current.w2, sizeof(W2_O)); memcpy(B2_O, current.b2, sizeof(B2_O));
     }
@@ -229,9 +267,9 @@ void setup() {
     auto cfg = M5.config();
     M5Cardputer.begin(cfg, true);
     M5Cardputer.Display.setRotation(1);
-    
+
     train_on_chip_population();
-    
+
     memset(&game, 0, sizeof(game));
     game.is_x_turn = true;
     update_screen_telemetry();
@@ -239,36 +277,35 @@ void setup() {
 
 void loop() {
     M5Cardputer.update();
-    
     if (!game.game_over) {
-        delay(600); // Animation steps visibility baseline configuration
-        
+        delay(50); // Speed up slightly to observe mutations faster
+
         int8_t active_move = calculate_calculated_nn_move(game.is_x_turn, game.board);
         game.board[active_move] = game.is_x_turn ? 1 : -1;
-        
+
         game.status = check_game_status(game.board);
         if (game.status != 0) {
             game.game_over = true;
             total_games_played++;
         }
-        
+
         game.is_x_turn = !game.is_x_turn;
-        update_screen_telemetry();
+    update_screen_telemetry();
     } else {
-        // Evaluate terminal execution game over event logic states
-        delay(4000); // Display the final winning screen setup for 4 seconds
+            // Evaluate terminal execution game over event logic states
+        delay(500);
         if (game.status == 1) { // X won, mutate O
-        trigger_loss_mutation(false);
+            trigger_loss_mutation(false);
         } else if (game.status == 2) { // O won, mutate X
             trigger_loss_mutation(true);
-        } else if (game.status == 3) { // Draw: slight mutation injection to break patterns
+        } else if (game.status == 3) { // Draw: slight mutation injection to   break patterns
         if (random(0,2) == 0) trigger_loss_mutation(true);
         else trigger_loss_mutation(false);
         }
         if (total_games_played % 15 == 0) {
-        total_generations++; // Step up generation count over runtime windows
+            total_generations++; // Step up generation count over runtime windows
         }
-        // Clean slate reset
+// Clean slate reset
         memset(&game, 0, sizeof(game));
         game.is_x_turn = true;
         update_screen_telemetry();
