@@ -1,0 +1,276 @@
+#include <M5Cardputer.h>
+#include <Preferences.h>
+
+// ============================================================================
+// 1. CONFIGURATION AND GEOMETRY
+// ============================================================================
+#define INPUT_SIZE      9        // Tic-Tac-Toe cells (0-8)
+#define HIDDEN_SIZE     6        // 9-6-3 Model topology
+#define OUTPUT_SIZE     9
+
+#define POPULATION_SIZE 10
+#define MUTATION_RATE   0.20f    // 20% change probability per weight index
+#define MUTATION_RANGE  6        // Max step offset delta change
+
+// ============================================================================
+// 2. DATA STRUCTURES & MEMORY CONSTANTS
+// ============================================================================
+typedef struct {
+    int8_t board[INPUT_SIZE]; // 0 = Empty, 1 = NN_X, -1 = NN_O
+    bool is_x_turn;
+    bool game_over;
+    int8_t status;            // 0 = Playing, 1 = X Wins, 2 = O Wins, 3 = Draw
+} GameState;
+
+typedef struct {
+    int8_t w1[HIDDEN_SIZE][INPUT_SIZE];
+    int8_t b1[HIDDEN_SIZE];
+    int8_t w2[OUTPUT_SIZE][HIDDEN_SIZE];
+    int8_t b2[OUTPUT_SIZE];
+    int16_t fitness;
+} Genome;
+
+GameState game;
+Genome population[POPULATION_SIZE];
+Preferences preferences;
+
+// Local active working network parameter layers
+int8_t W1_X[HIDDEN_SIZE][INPUT_SIZE], B1_X[HIDDEN_SIZE], W2_X[OUTPUT_SIZE][HIDDEN_SIZE], B2_X[OUTPUT_SIZE];
+int8_t W1_O[HIDDEN_SIZE][INPUT_SIZE], B1_O[HIDDEN_SIZE], W2_O[OUTPUT_SIZE][HIDDEN_SIZE], B2_O[OUTPUT_SIZE];
+
+// Global telemetry analytics tracking
+uint32_t total_generations = 0;
+uint32_t total_games_played = 0;
+uint32_t network_mutations_count = 0;
+
+// ============================================================================
+// 3. TFT GRAPHICS RENDERING INTERFACE
+// ============================================================================
+void update_screen_telemetry() {
+    M5Cardputer.Display.fillScreen(BLACK);
+    M5Cardputer.Display.setTextSize(1);
+    
+    // Draw Top Header Banner
+    M5Cardputer.Display.setTextColor(ORANGE);
+    M5Cardputer.Display.setCursor(5, 5);
+    M5Cardputer.Display.printf("GEN: %u", total_generations);
+    M5Cardputer.Display.setCursor(90, 5);
+    M5Cardputer.Display.printf("GAMES: %u", total_games_played);
+    M5Cardputer.Display.setCursor(180, 5);
+    M5Cardputer.Display.printf("MUTs: %u", network_mutations_count);
+    
+    M5Cardputer.Display.drawFastHLine(0, 18, 240, DARKGREY);
+
+    // Draw Visual Tic-Tac-Toe Grid Configuration
+    int offset_x = 15;
+    int offset_y = 30;
+    int cell_sz = 22;
+
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+            int idx = i * 3 + j;
+            int x = offset_x + (j * cell_sz);
+            int y = offset_y + (i * cell_sz);
+            
+            M5Cardputer.Display.drawRect(x, y, cell_sz, cell_sz, WHITE);
+            M5Cardputer.Display.setCursor(x + 7, y + 5);
+            
+            if (game.board[idx] == 1) {
+                M5Cardputer.Display.setTextColor(GREEN);
+                M5Cardputer.Display.print("X");
+            } else if (game.board[idx] == -1) {
+                M5Cardputer.Display.setTextColor(RED);
+                M5Cardputer.Display.print("O");
+            }
+        }
+    }
+
+    // Draw Live Right Sidebar Logs Status Banner
+    M5Cardputer.Display.setCursor(105, 35);
+    if (!game.game_over) {
+        M5Cardputer.Display.setTextColor(CYAN);
+        M5Cardputer.Display.printf("TURN: %s", game.is_x_turn ? "NN_X" : "NN_O");
+    } else {
+        M5Cardputer.Display.setTextSize(1);
+        if (game.status == 1) {
+            M5Cardputer.Display.setTextColor(GREEN);
+            M5Cardputer.Display.print("WINNER: NN_X!");
+        } else if (game.status == 2) {
+            M5Cardputer.Display.setTextColor(RED);
+            M5Cardputer.Display.print("WINNER: NN_O!");
+        } else {
+            M5Cardputer.Display.setTextColor(YELLOW);
+            M5Cardputer.Display.print("STALEMATE DRAW");
+        }
+    }
+}
+
+// ============================================================================
+// 4. ON-DEVICE LOCAL MATRICES INFERENCE
+// ============================================================================
+void run_dual_inference(bool is_x, const int8_t input[INPUT_SIZE], int16_t output[OUTPUT_SIZE]) {
+    int16_t hidden[HIDDEN_SIZE];
+
+    for (int i = 0; i < HIDDEN_SIZE; i++) {
+        int32_t sum = is_x ? B1_X[i] : B1_O[i];
+        for (int j = 0; j < INPUT_SIZE; j++) {
+            sum += input[j] * (is_x ? W1_X[i][j] : W1_O[i][j]);
+        }
+        hidden[i] = (sum > 0) ? sum : 0; // Quantized ReLU activation
+    }
+
+    for (int i = 0; i < OUTPUT_SIZE; i++) {
+        int32_t sum = is_x ? B2_X[i] : B2_O[i];
+        for (int j = 0; j < HIDDEN_SIZE; j++) {
+            sum += hidden[j] * (is_x ? W2_X[i][j] : W2_O[i][j]);
+        }
+        output[i] = sum;
+    }
+}
+
+int8_t calculate_calculated_nn_move(bool is_x, const int8_t board[INPUT_SIZE]) {
+    int16_t logits[OUTPUT_SIZE];
+    run_dual_inference(is_x, board, logits);
+
+    int8_t best_move = -1;
+    int16_t max_logit = -32768;
+
+    for (int i = 0; i < OUTPUT_SIZE; i++) {
+        if (board[i] == 0) {
+            if (logits[i] > max_logit) {
+                max_logit = logits[i];
+                best_move = i;
+            }
+        }
+    }
+    if (best_move == -1) {
+        for (int i = 0; i < OUTPUT_SIZE; i++) {
+            if (board[i] == 0) return i;
+        }
+    }
+    return best_move;
+}
+
+// ============================================================================
+// 5. GENETIC REINFORCEMENT ENGINE & PERSISTENCE
+// ============================================================================
+void mutate_genome(Genome &child) {
+    network_mutations_count++;
+    for (int i = 0; i < HIDDEN_SIZE; i++) {
+        for (int j = 0; j < INPUT_SIZE; j++) {
+            if ((random(0, 100) / 100.0f) < MUTATION_RATE) child.w1[i][j] += random(-MUTATION_RANGE, MUTATION_RANGE + 1);
+        }
+        if ((random(0, 100) / 100.0f) < MUTATION_RATE) child.b1[i] += random(-2, 3);
+    }
+    for (int i = 0; i < OUTPUT_SIZE; i++) {
+        for (int j = 0; j < HIDDEN_SIZE; j++) {
+            if ((random(0, 100) / 100.0f) < MUTATION_RATE) child.w2[i][j] += random(-MUTATION_RANGE, MUTATION_RANGE + 1);
+        }
+        if ((random(0, 100) / 100.0f) < MUTATION_RATE) child.b2[i] += random(-2, 3);
+    }
+}
+
+void trigger_loss_mutation(bool mutate_x) {
+    Genome current;
+    if (mutate_x) {
+        memcpy(current.w1, W1_X, sizeof(W1_X)); memcpy(current.b1, B1_X, sizeof(B1_X));
+        memcpy(current.w2, W2_X, sizeof(W2_X)); memcpy(current.b2, B2_X, sizeof(B2_X));
+        mutate_genome(current);
+        memcpy(W1_X, current.w1, sizeof(W1_X)); memcpy(B1_X, current.b1, sizeof(B1_X));
+        memcpy(W2_X, current.w2, sizeof(W2_X)); memcpy(B2_X, current.b2, sizeof(B2_X));
+    } else {
+        memcpy(current.w1, W1_O, sizeof(W1_O)); memcpy(current.b1, B1_O, sizeof(B1_O));
+        memcpy(current.w2, W2_O, sizeof(W2_O)); memcpy(current.b2, B2_O, sizeof(B2_O));
+        mutate_genome(current);
+        memcpy(W1_O, current.w1, sizeof(W1_O)); memcpy(B1_O, current.b1, sizeof(B1_O));
+        memcpy(W2_O, current.w2, sizeof(W2_O)); memcpy(B2_O, current.b2, sizeof(B2_O));
+    }
+}
+
+void train_on_chip_population() {
+    total_generations++;
+    for (int p = 0; p < POPULATION_SIZE; p++) {
+        for (int i = 0; i < HIDDEN_SIZE; i++) {
+            for (int j = 0; j < INPUT_SIZE; j++) population[p].w1[i][j] = random(-20, 20);
+            population[p].b1[i] = random(-5, 5);
+        }
+        for (int i = 0; i < OUTPUT_SIZE; i++) {
+            for (int j = 0; j < HIDDEN_SIZE; j++) population[p].w2[i][j] = random(-20, 20);
+            population[p].b2[i] = random(-5, 5);
+        }
+    }
+    // Seed initial operational profiles with array zero elements
+    memcpy(W1_X, population[0].w1, sizeof(W1_X)); memcpy(B1_X, population[0].b1, sizeof(B1_X));
+    memcpy(W2_X, population[0].w2, sizeof(W2_X)); memcpy(B2_X, population[0].b2, sizeof(B2_X));
+    memcpy(W1_O, population[1].w1, sizeof(W1_O)); memcpy(B1_O, population[1].b1, sizeof(B1_O));
+    memcpy(W2_O, population[1].w2, sizeof(W2_O)); memcpy(B2_O, population[1].b2, sizeof(B2_O));
+}
+
+// ============================================================================
+// 6. GAME LAWS EVALUATOR
+// ============================================================================
+int8_t check_game_status(const int8_t board[INPUT_SIZE]) {
+    const int8_t win_conditions[8][3] = {
+        {0,1,2}, {3,4,5}, {6,7,8}, {0,3,6}, {1,4,7}, {2,5,8}, {0,4,8}, {2,4,6}
+    };
+    for (int i = 0; i < 8; i++) {
+        int8_t sum = board[win_conditions[i][0]] + board[win_conditions[i][1]] + board[win_conditions[i][2]];
+        if (sum == 3)  return 1; // NN X Win
+        if (sum == -3) return 2; // NN O Win
+    }
+    for (int i = 0; i < 9; i++) { if (board[i] == 0) return 0; }
+    return 3; // Draw
+}
+
+// ============================================================================
+// 7. ARDUINO RUNTIME SETUP & ENGINE LOOP
+// ============================================================================
+void setup() {
+    auto cfg = M5.config();
+    M5Cardputer.begin(cfg, true);
+    M5Cardputer.Display.setRotation(1);
+    
+    train_on_chip_population();
+    
+    memset(&game, 0, sizeof(game));
+    game.is_x_turn = true;
+    update_screen_telemetry();
+}
+
+void loop() {
+    M5Cardputer.update();
+    
+    if (!game.game_over) {
+        delay(600); // Animation steps visibility baseline configuration
+        
+        int8_t active_move = calculate_calculated_nn_move(game.is_x_turn, game.board);
+        game.board[active_move] = game.is_x_turn ? 1 : -1;
+        
+        game.status = check_game_status(game.board);
+        if (game.status != 0) {
+            game.game_over = true;
+            total_games_played++;
+        }
+        
+        game.is_x_turn = !game.is_x_turn;
+        update_screen_telemetry();
+    } else {
+        // Evaluate terminal execution game over event logic states
+        delay(4000); // Display the final winning screen setup for 4 seconds
+        if (game.status == 1) { // X won, mutate O
+        trigger_loss_mutation(false);
+        } else if (game.status == 2) { // O won, mutate X
+            trigger_loss_mutation(true);
+        } else if (game.status == 3) { // Draw: slight mutation injection to break patterns
+        if (random(0,2) == 0) trigger_loss_mutation(true);
+        else trigger_loss_mutation(false);
+        }
+        if (total_games_played % 15 == 0) {
+        total_generations++; // Step up generation count over runtime windows
+        }
+        // Clean slate reset
+        memset(&game, 0, sizeof(game));
+        game.is_x_turn = true;
+        update_screen_telemetry();
+    }
+}
