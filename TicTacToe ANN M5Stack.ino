@@ -245,25 +245,48 @@ void load_population_to_cache(int pop_idx, bool to_x) {
     }
 }
 
-// Persists the top performing genome layout to NVS Flash memory
+// Finds the best genome in the population and persists it to non-volatile flash storage
 void save_elite_to_flash() {
     int best_idx = 0;
-    int16_t max_fitness = -32768;
-    
-    for (int p = 0; p < POPULATION_SIZE; p++) {
-        if (population[p].fitness > max_fitness) {
-            max_fitness = population[p].fitness;
-            best_idx = p;
+    int16_t max_fitness = population[0].fitness;
+
+    for (int i = 1; i < POPULATION_SIZE; i++) {
+        if (population[i].fitness > max_fitness) {
+            max_fitness = population[i].fitness;
+            best_idx = i;
         }
     }
-    
-    preferences.begin("nn_tictactoe", false);
-    preferences.putBytes("w1", population[best_idx].w1, sizeof(W1_X));
-    preferences.putBytes("b1", population[best_idx].b1, sizeof(B1_X));
-    preferences.putBytes("w2", population[best_idx].w2, sizeof(W2_X));
-    preferences.putBytes("b2", population[best_idx].b2, sizeof(B2_X));
-    preferences.putShort("fit", population[best_idx].fitness);
-    preferences.end();
+
+    // Open flash namespace "nn_evolution" in read-write mode
+    if (preferences.begin("nn_evolution", false)) {
+        preferences.putBytes("w1", population[best_idx].w1, sizeof(W1_X));
+        preferences.putBytes("b1", population[best_idx].b1, sizeof(B1_X));
+        preferences.putBytes("w2", population[best_idx].w2, sizeof(W2_X));
+        preferences.putBytes("b2", population[best_idx].b2, sizeof(B2_X));
+        preferences.putShort("fit", population[best_idx].fitness);
+        preferences.end();
+        
+        last_mutation_event = "SAVED ELITE P" + String(best_idx) + " (" + String(max_fitness) + ")";
+        last_mutation_color = ORANGE;
+    }
+}
+
+// Attempts to seed index 0 of the population with a saved elite layout if one exists
+void load_elite_from_flash() {
+    if (preferences.begin("nn_evolution", true)) {
+        // Only load if the structural bytes sizes map correctly
+        if (preferences.getBytesLength("w1") == sizeof(W1_X)) {
+            preferences.getBytes("w1", population[0].w1, sizeof(W1_X));
+            preferences.getBytes("b1", population[0].b1, sizeof(B1_X));
+            preferences.getBytes("w2", population[0].w2, sizeof(W2_X));
+            preferences.getBytes("b2", population[0].b2, sizeof(B2_X));
+            population[0].fitness = preferences.getShort("fit", 0);
+            
+            last_mutation_event = "LOADED FLASH ELITE";
+            last_mutation_color = ORANGE;
+        }
+        preferences.end();
+    }
 }
 
 void trigger_loss_mutation(bool mutate_x) {
@@ -288,9 +311,6 @@ void trigger_loss_mutation(bool mutate_x) {
 }
 
 void train_on_chip_population() {
-    preferences.begin("nn_tictactoe", true);
-    bool has_saved_elite = preferences.isKey("w1");
-    
     for (int p = 0; p < POPULATION_SIZE; p++) {
         for (int i = 0; i < HIDDEN_SIZE; i++) {
             for (int j = 0; j < INPUT_SIZE; j++) population[p].w1[i][j] = random(-20, 20);
@@ -303,15 +323,9 @@ void train_on_chip_population() {
         population[p].fitness = 0;
     }
     
-    if (has_saved_elite) {
-        preferences.getBytes("w1", population[0].w1, sizeof(W1_X));
-        preferences.getBytes("b1", population[0].b1, sizeof(B1_X));
-        preferences.getBytes("w2", population[0].w2, sizeof(W2_X));
-        preferences.getBytes("b2", population[0].b2, sizeof(B2_X));
-        population[0].fitness = preferences.getShort("fit", 0);
-    }
-    preferences.end();
-    
+    // Seed with historical best if present in NVS
+    load_elite_from_flash();
+
     current_idx_x = 0;
     current_idx_o = 1;
     load_population_to_cache(current_idx_x, true);
@@ -396,7 +410,7 @@ void loop() {
             total_games_played++;
             if (total_games_played % POPULATION_SIZE == 0) {
                 total_generations++; // Increments safely only once upon full match reset window completion
-                save_elite_to_flash(); // Persist the generation champion
+                save_elite_to_flash(); // Save highest-fitness individual when generation boundary rolls over
             }
         }
 
