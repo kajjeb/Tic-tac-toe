@@ -5,7 +5,7 @@
 // 1. CONFIGURATION AND GEOMETRY
 // ============================================================================
 #define INPUT_SIZE      9        // Tic-Tac-Toe cells (0-8)
-#define HIDDEN_SIZE     6        // 9-6-3 Model topology
+#define HIDDEN_SIZE     6        // 9-6-9 Model topology
 #define OUTPUT_SIZE     9
 
 #define POPULATION_SIZE 10
@@ -38,12 +38,16 @@ Preferences preferences;
 int8_t W1_X[HIDDEN_SIZE][INPUT_SIZE], B1_X[HIDDEN_SIZE], W2_X[OUTPUT_SIZE][HIDDEN_SIZE], B2_X[OUTPUT_SIZE];
 int8_t W1_O[HIDDEN_SIZE][INPUT_SIZE], B1_O[HIDDEN_SIZE], W2_O[OUTPUT_SIZE][HIDDEN_SIZE], B2_O[OUTPUT_SIZE];
 
+// Tournament Index Tracking variables to maintain the round-robin selector
+int current_idx_x = 0;
+int current_idx_o = 1;
+
 // Global telemetry analytics tracking
 uint32_t total_generations = 0;
 uint32_t total_games_played = 0;
 uint32_t network_mutations_count = 0;
 
-// Mutation tracking telemetry for the display [1, 2]
+// Mutation tracking telemetry for the display
 String last_mutation_event = "None";
 uint16_t last_mutation_color = WHITE;
 int8_t last_mutated_layer = 0; // 1 = W1, 2 = W2
@@ -91,7 +95,11 @@ void update_screen_telemetry() {
     }
 
     // Draw Live Right Sidebar Logs Status Banner
-    M5Cardputer.Display.setCursor(105, 30);
+    M5Cardputer.Display.setCursor(105, 23);
+    M5Cardputer.Display.setTextColor(CYAN);
+    M5Cardputer.Display.printf("MATCH: P%d vs P%d", current_idx_x, current_idx_o);
+
+    M5Cardputer.Display.setCursor(105, 35);
     if (!game.game_over) {
         M5Cardputer.Display.setTextColor(CYAN);
         M5Cardputer.Display.printf("TURN: %s", game.is_x_turn ? "NN_X" : "NN_O");
@@ -108,7 +116,7 @@ void update_screen_telemetry() {
         }
     }
 
-    // Draw Real-time Mutation Event Monitor Window [1, 2]
+    // Draw Real-time Mutation Event Monitor Window
     M5Cardputer.Display.drawFastHLine(105, 55, 130, DARKGREY);
     M5Cardputer.Display.setTextColor(LIGHTGREY);
     M5Cardputer.Display.setCursor(105, 63);
@@ -118,7 +126,7 @@ void update_screen_telemetry() {
     M5Cardputer.Display.setCursor(105, 75);
     M5Cardputer.Display.print(last_mutation_event);
 
-    // Draw Tiny Live Layer Mutation Visual Map [1, 2]
+    // Draw Tiny Live Layer Mutation Visual Map
     M5Cardputer.Display.setCursor(105, 95);
     M5Cardputer.Display.setTextColor(DARKGREY);
     M5Cardputer.Display.print("Layers: ");
@@ -167,16 +175,20 @@ int8_t calculate_calculated_nn_move(bool is_x, const int8_t board[INPUT_SIZE]) {
             }
         }
     }
+    
+    // Add randomized scan search to eliminate top-left execution layout bias
     if (best_move == -1) {
+        int random_start = random(0, OUTPUT_SIZE);
         for (int i = 0; i < OUTPUT_SIZE; i++) {
-            if (board[i] == 0) return i;
+            int check_idx = (random_start + i) % OUTPUT_SIZE;
+            if (board[check_idx] == 0) return check_idx;
         }
     }
     return best_move;
 }
 
 // ============================================================================
-// 5. GENETIC REINFORCEMENT ENGINE & PERSISTENCE
+// 5. GENETIC REINFORCEMENT ENGINE & POPULATION MANAGEMENT
 // ============================================================================
 void mutate_genome(Genome &child, bool is_x) {
     network_mutations_count++;
@@ -202,10 +214,56 @@ void mutate_genome(Genome &child, bool is_x) {
         if ((random(0, 100) / 100.0f) < MUTATION_RATE) child.b2[i] += random(-2, 3);
     }
 
-    // Capture mutation details for live telemetry display [1, 2]
     last_mutation_color = is_x ? GREEN : RED;
     last_mutated_layer = (w1_muts >= w2_muts) ? 1 : 2;
-    last_mutation_event = String(is_x ? "NN_X " : "NN_O ") + "W" + String(last_mutated_layer) + " (Δ" + String(max(w1_muts, w2_muts)) + ")";
+    last_mutation_event = String(is_x ? "P" + String(current_idx_x) : "P" + String(current_idx_o)) + " W" + String(last_mutated_layer) + " (Δ" + String(max(w1_muts, w2_muts)) + ")";
+}
+
+// Copies dynamic weights back into target slot index within global array configuration
+void sync_cache_to_population(int pop_idx, bool is_x) {
+    if (pop_idx < 0 || pop_idx >= POPULATION_SIZE) return;
+    
+    if (is_x) {
+        memcpy(population[pop_idx].w1, W1_X, sizeof(W1_X)); memcpy(population[pop_idx].b1, B1_X, sizeof(B1_X));
+        memcpy(population[pop_idx].w2, W2_X, sizeof(W2_X)); memcpy(population[pop_idx].b2, B2_X, sizeof(B2_X));
+    } else {
+        memcpy(population[pop_idx].w1, W1_O, sizeof(W1_O)); memcpy(population[pop_idx].b1, B1_O, sizeof(B1_O));
+        memcpy(population[pop_idx].w2, W2_O, sizeof(W2_O)); memcpy(population[pop_idx].b2, B2_O, sizeof(B2_O));
+    }
+}
+
+// Loads specified population index genome parameters straight into cache registers
+void load_population_to_cache(int pop_idx, bool to_x) {
+    if (pop_idx < 0 || pop_idx >= POPULATION_SIZE) return;
+
+    if (to_x) {
+        memcpy(W1_X, population[pop_idx].w1, sizeof(W1_X)); memcpy(B1_X, population[pop_idx].b1, sizeof(B1_X));
+        memcpy(W2_X, population[pop_idx].w2, sizeof(W2_X)); memcpy(B2_X, population[pop_idx].b2, sizeof(B2_X));
+    } else {
+        memcpy(W1_O, population[pop_idx].w1, sizeof(W1_O)); memcpy(B1_O, population[pop_idx].b1, sizeof(B1_O));
+        memcpy(W2_O, population[pop_idx].w2, sizeof(W2_O)); memcpy(B2_O, population[pop_idx].b2, sizeof(B2_O));
+    }
+}
+
+// Persists the top performing genome layout to NVS Flash memory
+void save_elite_to_flash() {
+    int best_idx = 0;
+    int16_t max_fitness = -32768;
+    
+    for (int p = 0; p < POPULATION_SIZE; p++) {
+        if (population[p].fitness > max_fitness) {
+            max_fitness = population[p].fitness;
+            best_idx = p;
+        }
+    }
+    
+    preferences.begin("nn_tictactoe", false);
+    preferences.putBytes("w1", population[best_idx].w1, sizeof(W1_X));
+    preferences.putBytes("b1", population[best_idx].b1, sizeof(B1_X));
+    preferences.putBytes("w2", population[best_idx].w2, sizeof(W2_X));
+    preferences.putBytes("b2", population[best_idx].b2, sizeof(B2_X));
+    preferences.putShort("fit", population[best_idx].fitness);
+    preferences.end();
 }
 
 void trigger_loss_mutation(bool mutate_x) {
@@ -216,17 +274,23 @@ void trigger_loss_mutation(bool mutate_x) {
         mutate_genome(current, true);
         memcpy(W1_X, current.w1, sizeof(W1_X)); memcpy(B1_X, current.b1, sizeof(B1_X));
         memcpy(W2_X, current.w2, sizeof(W2_X)); memcpy(B2_X, current.b2, sizeof(B2_X));
+        
+        sync_cache_to_population(current_idx_x, true);
     } else {
         memcpy(current.w1, W1_O, sizeof(W1_O)); memcpy(current.b1, B1_O, sizeof(B1_O));
         memcpy(current.w2, W2_O, sizeof(W2_O)); memcpy(current.b2, B2_O, sizeof(B2_O));
         mutate_genome(current, false);
         memcpy(W1_O, current.w1, sizeof(W1_O)); memcpy(B1_O, current.b1, sizeof(B1_O));
         memcpy(W2_O, current.w2, sizeof(W2_O)); memcpy(B2_O, current.b2, sizeof(B2_O));
+        
+        sync_cache_to_population(current_idx_o, false);
     }
 }
 
 void train_on_chip_population() {
-    total_generations++;
+    preferences.begin("nn_tictactoe", true);
+    bool has_saved_elite = preferences.isKey("w1");
+    
     for (int p = 0; p < POPULATION_SIZE; p++) {
         for (int i = 0; i < HIDDEN_SIZE; i++) {
             for (int j = 0; j < INPUT_SIZE; j++) population[p].w1[i][j] = random(-20, 20);
@@ -236,12 +300,55 @@ void train_on_chip_population() {
             for (int j = 0; j < HIDDEN_SIZE; j++) population[p].w2[i][j] = random(-20, 20);
             population[p].b2[i] = random(-5, 5);
         }
+        population[p].fitness = 0;
     }
-    // Seed initial operational profiles with array zero elements
-    memcpy(W1_X, population[0].w1, sizeof(W1_X)); memcpy(B1_X, population[0].b1, sizeof(B1_X));
-    memcpy(W2_X, population[0].w2, sizeof(W2_X)); memcpy(B2_X, population[0].b2, sizeof(B2_X));
-    memcpy(W1_O, population[1].w1, sizeof(W1_O)); memcpy(B1_O, population[1].b1, sizeof(B1_O));
-    memcpy(W2_O, population[1].w2, sizeof(W2_O)); memcpy(B2_O, population[1].b2, sizeof(B2_O));
+    
+    if (has_saved_elite) {
+        preferences.getBytes("w1", population[0].w1, sizeof(W1_X));
+        preferences.getBytes("b1", population[0].b1, sizeof(B1_X));
+        preferences.getBytes("w2", population[0].w2, sizeof(W2_X));
+        preferences.getBytes("b2", population[0].b2, sizeof(B2_X));
+        population[0].fitness = preferences.getShort("fit", 0);
+    }
+    preferences.end();
+    
+    current_idx_x = 0;
+    current_idx_o = 1;
+    load_population_to_cache(current_idx_x, true);
+    load_population_to_cache(current_idx_o, false);
+}
+
+// Rotates tournament assignments across generations
+void advance_tournament_selection(bool x_won, bool o_won) {
+    if (x_won) {
+        population[current_idx_x].fitness += 3;   // Reward winner
+        population[current_idx_o].fitness -= 1;   // Penalize loser
+        // Retain X, cycle O to tournament pool index
+        current_idx_o = (current_idx_o + 1) % POPULATION_SIZE;
+        if (current_idx_o == current_idx_x) {
+            current_idx_o = (current_idx_o + 1) % POPULATION_SIZE;
+        }
+        load_population_to_cache(current_idx_o, false);
+    } 
+    else if (o_won) {
+        population[current_idx_o].fitness += 3;
+        population[current_idx_x].fitness -= 1;
+        // Retain O, cycle X to tournament pool index
+        current_idx_x = (current_idx_x + 1) % POPULATION_SIZE;
+        if (current_idx_x == current_idx_o) {
+            current_idx_x = (current_idx_x + 1) % POPULATION_SIZE;
+        }
+        load_population_to_cache(current_idx_x, true);
+    } 
+    else { // Draw state: Cycle both elements to optimize diversity
+        current_idx_x = (current_idx_x + 1) % POPULATION_SIZE;
+        current_idx_o = (current_idx_x + 1) % POPULATION_SIZE; // Ensure they don't face themselves
+        if (current_idx_o == current_idx_x) {
+            current_idx_o = (current_idx_o + 1) % POPULATION_SIZE;
+        }
+        load_population_to_cache(current_idx_x, true);
+        load_population_to_cache(current_idx_o, false);
+    }
 }
 
 // ============================================================================
@@ -278,7 +385,7 @@ void setup() {
 void loop() {
     M5Cardputer.update();
     if (!game.game_over) {
-        delay(50); // Speed up slightly to observe mutations faster
+        delay(30); // Dynamic execution speed tweak
 
         int8_t active_move = calculate_calculated_nn_move(game.is_x_turn, game.board);
         game.board[active_move] = game.is_x_turn ? 1 : -1;
@@ -287,25 +394,34 @@ void loop() {
         if (game.status != 0) {
             game.game_over = true;
             total_games_played++;
+            if (total_games_played % POPULATION_SIZE == 0) {
+                total_generations++; // Increments safely only once upon full match reset window completion
+                save_elite_to_flash(); // Persist the generation champion
+            }
         }
 
         game.is_x_turn = !game.is_x_turn;
-    update_screen_telemetry();
+        update_screen_telemetry();
     } else {
-            // Evaluate terminal execution game over event logic states
-        delay(500);
-        if (game.status == 1) { // X won, mutate O
-            trigger_loss_mutation(false);
-        } else if (game.status == 2) { // O won, mutate X
-            trigger_loss_mutation(true);
-        } else if (game.status == 3) { // Draw: slight mutation injection to   break patterns
-        if (random(0,2) == 0) trigger_loss_mutation(true);
-        else trigger_loss_mutation(false);
+        delay(400);
+        
+        bool x_won = (game.status == 1);
+        bool o_won = (game.status == 2);
+
+        // 1. Process Punishment Mutations Over Runtime Chonky Layers
+        if (x_won) { 
+            trigger_loss_mutation(false); // Mutate O
+        } else if (o_won) { 
+            trigger_loss_mutation(true);  // Mutate X
+        } else if (game.status == 3) {   // Draw
+            if (random(0, 2) == 0) trigger_loss_mutation(true);
+            else trigger_loss_mutation(false);
         }
-        if (total_games_played % 15 == 0) {
-            total_generations++; // Step up generation count over runtime windows
-        }
-// Clean slate reset
+
+        // 2. Advance Tournament Round-Robin Index Array Assignments
+        advance_tournament_selection(x_won, o_won);
+
+        // 3. Clear slate loop transition
         memset(&game, 0, sizeof(game));
         game.is_x_turn = true;
         update_screen_telemetry();
