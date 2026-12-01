@@ -47,6 +47,9 @@ uint32_t total_generations = 0;
 uint32_t total_games_played = 0;
 uint32_t network_mutations_count = 0;
 
+// Dynamic turn-alternating tracking variable
+bool next_game_starts_as_x = true;
+
 // Mutation tracking telemetry for the display
 String last_mutation_event = "None";
 uint16_t last_mutation_color = WHITE;
@@ -99,7 +102,19 @@ void update_screen_telemetry() {
     M5Cardputer.Display.setTextColor(CYAN);
     M5Cardputer.Display.printf("MATCH: P%d vs P%d", current_idx_x, current_idx_o);
 
-    M5Cardputer.Display.setCursor(105, 35);
+    // Dynamic Opener Telemetry Tracking
+    M5Cardputer.Display.setCursor(105, 33);
+    M5Cardputer.Display.setTextColor(DARKGREY);
+    M5Cardputer.Display.print("NEXT OPENER: ");
+    if (next_game_starts_as_x) {
+        M5Cardputer.Display.setTextColor(GREEN);
+        M5Cardputer.Display.print("NN_X");
+    } else {
+        M5Cardputer.Display.setTextColor(RED);
+        M5Cardputer.Display.print("NN_O");
+    }
+
+    M5Cardputer.Display.setCursor(105, 45);
     if (!game.game_over) {
         M5Cardputer.Display.setTextColor(CYAN);
         M5Cardputer.Display.printf("TURN: %s", game.is_x_turn ? "NN_X" : "NN_O");
@@ -117,13 +132,13 @@ void update_screen_telemetry() {
     }
 
     // Draw Real-time Mutation Event Monitor Window
-    M5Cardputer.Display.drawFastHLine(105, 55, 130, DARKGREY);
+    M5Cardputer.Display.drawFastHLine(105, 58, 130, DARKGREY);
     M5Cardputer.Display.setTextColor(LIGHTGREY);
-    M5Cardputer.Display.setCursor(105, 63);
+    M5Cardputer.Display.setCursor(105, 65);
     M5Cardputer.Display.print("LAST MUTATION:");
     
     M5Cardputer.Display.setTextColor(last_mutation_color);
-    M5Cardputer.Display.setCursor(105, 75);
+    M5Cardputer.Display.setCursor(105, 77);
     M5Cardputer.Display.print(last_mutation_event);
 
     // Draw Tiny Live Layer Mutation Visual Map
@@ -378,7 +393,10 @@ void setup() {
     train_on_chip_population();
 
     memset(&game, 0, sizeof(game));
-    game.is_x_turn = true;
+    next_game_starts_as_x = true;  // Initialize first game starter tracker
+    game.is_x_turn = next_game_starts_as_x;
+    next_game_starts_as_x = !next_game_starts_as_x; // Flip for next game state
+    
     update_screen_telemetry();
 }
 
@@ -423,7 +441,9 @@ void loop() {
 
         // 3. Clear slate loop transition
         memset(&game, 0, sizeof(game));
-        game.is_x_turn = true;
+        game.is_x_turn = next_game_starts_as_x;         // Apply alternating opener state
+        next_game_starts_as_x = !next_game_starts_as_x; // Flip the variable for the next round
+        
         update_screen_telemetry();
     }
 }
