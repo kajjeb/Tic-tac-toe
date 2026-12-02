@@ -388,7 +388,7 @@ int8_t check_game_status(const int8_t board[INPUT_SIZE]) {
 void setup() {
     auto cfg = M5.config();
     M5Cardputer.begin(cfg, true);
-    M5Cardputer.Display.setRotation(1);
+    M5Cardputer.Display.setRotation(0);
 
     train_on_chip_population();
 
