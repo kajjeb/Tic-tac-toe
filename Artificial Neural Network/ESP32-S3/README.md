@@ -1,13 +1,13 @@
 ### Initial project
-Implement the Tic Tac Toe game on a ESP-32 with only one player per node/board. Implement a Gateway board who will create the board, display it and show the player's moves from the information obtained from the player nodes through ESP-NOW. This will be a proof of concept of communication of nodes thru a gateway, while maintaining an ANN
+Implement the Tic Tac Toe game on a ESP-32 with only one player per node/board These players will be on ESP32-S3 Supermini Development Board WiFi Bluetooth 5.0 Ultra-Small Size ESP32 S3 S3FH4R2. Implement a Gateway board on a ESP32-S3 Wifi BT Module Development Board for Arduino IDE ESP32-S3 N16R8 who will create the board, display it and show the player's moves from the information obtained from the player nodes through ESP-NOW. This will be a proof of concept of communication of nodes thru a gateway, while maintaining an ANN
 
 ### Update 1 Gateway, Display
-From the M5Stack code, create the gateway to draw the Tic Tac Toe game/board with all the addition info added (MUTs, Games, etc...). This will be done on the 2.8 Inch LCD screen from Aliexpress.
+From the M5Stack code, create the gateway to draw the Tic Tac Toe game/board with all the addition info added (MUTs, Games, etc...). This will be done on the 2.8 Inch LCD screen from Aliexpress : https://www.aliexpress.com/item/1005008556130457.html?spm=a2g0o.order_list.order_list_main.11.587b1802lzytFS
 
 #### Info from the site :
 
 ##### First Comment :
-  Board works correctly. Esp32-s3 n16r8 detected, 16mb flash and 8mb psram ok. 2.8 inch tft display works with ili9341 driver. Touch also works with xpt2046     controller. No demo firmware was preloaded, but after setting the correct pins everything works. Good product. 
+  Board works correctly. Esp32-s3 n16r8 detected, 16mb flash and 8mb psram ok. 2.8 inch tft display works with ili9341 driver. Touch also works with xpt2046 controller. No demo firmware was preloaded, but after setting the correct pins everything works. Good product. 
 
 // tft ili9341
 //# Define tft_cs 14
