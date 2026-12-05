@@ -13,6 +13,7 @@ It already runs much of our plan:
 - The core logic is in a hardware-free `lib/mcl_core`, tested on the PC (multi-year simulation). The same split as our `lib/`.
 - Every evening the gateway writes a newspaper (French and English) and publishes it to GitHub Pages in one commit through the GitHub Git Data API. There is no backend server.
 - Its firmware is not published. Only the docs and data are.
+- Deeper notes from its data (9-6-3 int8 citizens, measured radio and failure rates, daily file format): `doc/microcontroland-notes.md`.
 
 ## Step 2a: gateway display
 - [ESP32_S3_Development_Board_Ultimate_Guide](https://github.com/kajjeb/ESP32_S3_Development_Board_Ultimate_Guide) (androidcrypto): same pins as `doc/gateway-display.md`.
