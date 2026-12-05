@@ -1,0 +1,6 @@
+{
+  "name": "GatewayUi",
+  "version": "0.1.0",
+  "description": "Gateway screen for Tic-Tac-Toe: referee state, board layout, drawing and touch mapping; hardware-free",
+  "dependencies": { "TicTacToe": "*" }
+}
