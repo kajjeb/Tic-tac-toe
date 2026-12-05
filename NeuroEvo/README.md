@@ -17,7 +17,7 @@ NeuroEvo/
   lib/TicTacToe/src/    rules, solver, exact fitness, curriculum (hardware-free)
   lib/TttLink/src/      ESP-NOW messages for project 1 and retry helpers (hardware-free)
   lib/GatewayUi/src/    gateway screen: referee state, board layout and drawing, touch mapping (hardware-free)
-  doc/                  specs (espnow-protocol.md, gateway-display.md) and ideas-from-related-repos.md
+  doc/                  specs (espnow-protocol.md, gateway-display.md), ideas-from-related-repos.md, microcontroland-notes.md
   src/cardputer_ttt/    Cardputer trainer firmware on the library
   src/gateway/          N16R8 gateway firmware (one firmware per board type; src/node/ comes in step 2c)
   src/native/           placeholder program, so `pio run` on the PC builds without ESP32 headers
