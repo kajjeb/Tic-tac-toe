@@ -391,7 +391,8 @@ void loop() {
     }
 
     if (evo.step()) unsavedImprovement = true;
-    if (ttt::maybeAdvancePhase(evo, ctx)) unsavedImprovement = true;
+    // Save a phase change at once: waiting for the 30 s autosave let a quick reset lose it.
+    if (ttt::maybeAdvancePhase(evo, ctx)) saveChampion();
     maybeAutosave();
 
     uint32_t now = millis();

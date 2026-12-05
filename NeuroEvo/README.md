@@ -28,7 +28,7 @@ NeuroEvo/
 - [x] Engine extracted into `lib/NeuroEvo/` (Tic-Tac-Toe rules and fitness in `lib/TicTacToe/`).
 - [x] 24 native tests pass on the PC (`pio test -e native`).
 - [x] `src/cardputer_ttt/` is bit-identical to the sketch for a given seed.
-- [x] Runs on the Cardputer at about 2.5 generations/s (the sketch did about 1.4). Screen layout correct with `DISPLAY_ROTATION` 0.
+- [x] Runs on the Cardputer at about 7.4 generations/s in phase 1 (defence) and about 2.5 in phase 2 (the sketch did about 1.4). Screen layout correct with `DISPLAY_ROTATION` 0.
 - [x] Free RAM at run time (training, before any benchmark): heap 302 KB total, 257 KB free, lowest 251 KB, largest block 208 KB; loop task stack 4.0 KB of 8 KB never used. Logged as `[mem]` on USB serial every 10 s.
 
 ### Project 1: Tic-Tac-Toe nodes and gateway
