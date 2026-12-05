@@ -45,7 +45,7 @@ struct Header {
 
 // Sent to the node whose turn it is (game == Playing: reply with MoveReply).
 // Also sent to both nodes when a game ends (game != Playing: reply with Ack);
-// whether that end-of-game notice is needed is an open question in the spec.
+// a gateway setting can turn that notice off (spec: end-of-game messages).
 struct MoveRequest {
     Header h;
     uint16_t gameId;   // counts up per game, wraps
@@ -81,7 +81,7 @@ struct ModeCommand {
     uint16_t tournamentId;
     uint32_t tick;         // gateway's tick counter, for logs
     // Filled when a tournament ends (mode back to Train); otherwise zero.
-    // Whether nodes need this at all is an open question in the spec.
+    // A gateway setting can leave it out (spec: end-of-tournament messages).
     uint8_t hasSummary;
     uint16_t games, wins, draws, losses;
     uint8_t rank;          // 1 = best win percentage

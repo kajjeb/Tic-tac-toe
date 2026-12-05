@@ -4,7 +4,7 @@ Messages between the gateway (ESP32-S3 N16R8) and the two player nodes (ESP32-S3
 Code: `lib/TttLink/src/TttMessages.h` (layouts, encode, decode) and `lib/TttLink/src/Reliable.h` (retries, duplicates).
 Tests: `test/test_link/` (`pio test -e native -f test_link`).
 
-Items marked **(guess)** are first choices to be checked on the boards. Items marked **(confirmed)** were approved by Karl on 2026-12-05. Items marked **(open)** wait for Karl's decision.
+Items marked **(guess)** are first choices to be checked on the boards. Items marked **(confirmed)** were approved by Karl on 2026-12-05. 
 
 ## Ground rules
 
@@ -36,7 +36,7 @@ Items marked **(guess)** are first choices to be checked on the boards. Items ma
 | board | i8[9] | +1 X, -1 O, 0 empty, row-major (same as `lib/TicTacToe`) |
 
 - With `game` = 0 it goes to the side to move, which answers with a MoveReply. This is the "whose turn it is" message.
-- With `game` other than 0 it is an end-of-game notice with the final board, answered with an Ack. It goes to both nodes. **(open)** See the open question below: the gateway can skip it.
+- With `game` other than 0 it is an end-of-game notice with the final board, answered with an Ack. It goes to both nodes. A gateway setting can turn it off (see End-of-game and end-of-tournament messages); on by default.
 - Decode rejects a board that cannot happen: bad cell values, O ahead of X, `ply` not matching the board, or a move asked of the wrong side.
 
 ### 2. MoveReply, node to gateway (11 bytes)
@@ -61,7 +61,7 @@ Items marked **(guess)** are first choices to be checked on the boards. Items ma
 | uptimeS | u32 | seconds since boot |
 | freeHeapKb | u16 | free heap, to catch leaks on the node |
 
-Sent at boot, after every mode change, and every 30 s while training **(guess)**. Not sent during a tournament, so it never delays a move.
+Sent at boot, after every mode change, and on a timer while training **(confirmed)**, every 30 s **(guess)**. Not sent during a tournament, so it never delays a move.
 
 ### 4. ModeCommand, gateway to node (22 bytes)
 
@@ -75,7 +75,7 @@ Sent at boot, after every mode change, and every 30 s while training **(guess)**
 | rank | u8 | 1 = best win percentage |
 
 - Play: the node finishes the current generation, keeps its champion, and waits for MoveRequests. It does not train in play mode.
-- Train: the node goes back to evolving. When sent at the end of a tournament it may carry the node's result (summary fields). **(open)** See below.
+- Train: the node goes back to evolving. When sent at the end of a tournament it carries the node's result (summary fields) unless the gateway setting turns that off; see below.
 
 ### 5. Ack, either direction (11 bytes)
 
@@ -137,11 +137,18 @@ The gateway reports to the website once an hour the way Karl's earlier gateway c
 - **After the upload:** `WiFi.disconnect(true)` switches the WiFi driver off, which can stop ESP-NOW or reset the channel. Use `WiFi.disconnect(false)` and stay in `WIFI_STA`, or re-run `esp_now_init` and re-add the peers afterwards. Check on the board that ESP-NOW still works after the first upload. **(guess)**
 - **If the router's channel changed** since boot, the gateway's channel moves with it and the nodes rescan (see Lost gateway). The gateway can also refuse to join a router on a different channel and wait for the next hour; choose on the board.
 
-## Open questions
+## End-of-game and end-of-tournament messages
 
-1. **(open, from the project instructions)** Does the gateway only need to send the nodes an end-of-tournament message? The gateway referees and counts wins itself, and the nodes learn from exact fitness, not from games played, so they need no per-game result today. The protocol supports both choices without a version change:
+Karl's answers to the open questions, 2026-12-05:
+
+1. **Keep both versions for now, leaning to the fuller one.** The gateway firmware keeps a setting for each:
    - Minimal: no end-of-game notices; ModeCommand(train) at the end without a summary.
-   - Fuller: end-of-game notices to both nodes, and the summary in ModeCommand(train). Useful if step e (keep improving between games) ends up using real game results, or if a node should log its own record.
-   Until decided, the gateway firmware should keep both behind a setting.
-2. What a node does with a tournament result, if anything (ties to step e).
-3. Whether the gateway should also poll a node's status on demand, rather than wait for the 30 s report.
+   - Fuller (the default): end-of-game notices to both nodes, and the node's result in ModeCommand(train). Results from fully trained, independent nodes could feed back into training.
+2. **What a node does with its results:** same idea. A node keeps a log of its games and its tournament result for training and for the report below.
+3. **Status reports stay time-based** (30 s while training is still a guess) **(confirmed)**. The gateway does not poll.
+
+## Planned: post-tournament report (steps f and g)
+
+After a tournament, each node sends the gateway a report built from its own log. The gateway uses the winner's report to write a BobNet journal entry, a blog post from the victor with some emotional bravado, and uploads it with the hourly results.
+
+This needs a sixth message type, so the protocol version goes to 2 when it is added. A log may not fit in one 250-byte packet, so it likely goes in numbered parts (part n of m), each acknowledged like a StatusReport. The contents are to be designed with steps f and g.
