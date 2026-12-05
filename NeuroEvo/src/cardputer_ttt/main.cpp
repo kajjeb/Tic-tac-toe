@@ -158,7 +158,9 @@ static void drawTrainPanel() {
     M5Cardputer.Display.drawFastHLine(0, 17, 240, DARKGREY);
     drawLine(5, 22, CYAN, "GEN   : %lu", (unsigned long)evo.generations());
     drawLine(5, 33, CYAN, "SPEED : %lu.%lu gens/s", (unsigned long)(gensRate10 / 10), (unsigned long)(gensRate10 % 10));
-    drawLine(5, 44, CYAN, "STALL : %lu gens", (unsigned long)evo.generationsSinceImprovement());
+    // Heap now and its low-water mark since boot: the build report only counts static RAM.
+    drawLine(5, 44, CYAN, "STALL : %lu  RAM %luK min %luK", (unsigned long)evo.generationsSinceImprovement(),
+             (unsigned long)(ESP.getFreeHeap() / 1024), (unsigned long)(ESP.getMinFreeHeap() / 1024));
     drawLine(5, 58, GREEN, "vs PERFECT : lose %d.%02d%%", loss / 100, loss % 100);
     drawLine(5, 69, GREEN, "vs RANDOM  : score %d.%d%%", rs / 10, rs % 10);
 
@@ -322,10 +324,26 @@ static void processCommands() {
 }
 
 // ---------------------------------------------------------------------------
+// Memory report on the serial monitor, so the run-time numbers can be logged.
+// Largest block matters for later allocations (ESP-NOW buffers); stack left is the
+// loop task's 8 KB minus the deepest use so far.
+
+static void logMemory() {
+    static uint32_t lastLogMs = 0;
+    uint32_t now = millis();
+    if (lastLogMs != 0 && now - lastLogMs < 10000) return;
+    lastLogMs = now;
+    Serial.printf("[mem] gen %lu  heap free %lu  min free %lu  largest block %lu  of %lu  loop stack left %lu\n",
+                  (unsigned long)evo.generations(), (unsigned long)ESP.getFreeHeap(),
+                  (unsigned long)ESP.getMinFreeHeap(), (unsigned long)ESP.getMaxAllocHeap(),
+                  (unsigned long)ESP.getHeapSize(), (unsigned long)uxTaskGetStackHighWaterMark(NULL));
+}
 
 void setup() {
     auto cfg = M5.config();
     M5Cardputer.begin(cfg, true);
+    Serial.begin(115200);   // USB serial (CDC on boot); not left to M5Unified
+    Serial.println("[boot] cardputer_ttt");
     M5Cardputer.Display.setRotation(DISPLAY_ROTATION);
     M5Cardputer.Display.fillScreen(BLACK);
     M5Cardputer.Display.setTextSize(1);
@@ -355,6 +373,7 @@ void setup() {
     rateMarkGens = evo.generations();
     rateMarkMs = millis();
     lastPanelMs = 0;
+    logMemory();   // baseline after the tables and population are set up
     M5Cardputer.Display.fillScreen(BLACK);
     drawTrainPanel();
 }
@@ -384,4 +403,5 @@ void loop() {
         lastPanelMs = now;
         drawTrainPanel();
     }
+    logMemory();
 }

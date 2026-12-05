@@ -29,7 +29,7 @@ NeuroEvo/
 - [x] 24 native tests pass on the PC (`pio test -e native`).
 - [x] `src/cardputer_ttt/` is bit-identical to the sketch for a given seed.
 - [x] Runs on the Cardputer at about 2.5 generations/s (the sketch did about 1.4). Screen layout correct with `DISPLAY_ROTATION` 0.
-- [ ] Free RAM at run time not measured yet (build report: 110 KB static of 320 KB).
+- [x] Free RAM at run time (training, before any benchmark): heap 302 KB total, 257 KB free, lowest 251 KB, largest block 208 KB; loop task stack 4.0 KB of 8 KB never used. Logged as `[mem]` on USB serial every 10 s.
 
 ### Project 1: Tic-Tac-Toe nodes and gateway
 Steps follow `Artificial Neural Network/ESP32-S3/README.md`.
