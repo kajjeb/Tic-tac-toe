@@ -17,7 +17,7 @@ NeuroEvo/
   lib/TicTacToe/src/    rules, solver, exact fitness, curriculum (hardware-free)
   lib/TttLink/src/      ESP-NOW messages for project 1 and retry helpers (hardware-free)
   lib/GatewayUi/src/    gateway screen: referee state, board layout and drawing, touch mapping (hardware-free)
-  doc/                  specs (espnow-protocol.md, gateway-display.md)
+  doc/                  specs (espnow-protocol.md, gateway-display.md) and ideas-from-related-repos.md
   src/cardputer_ttt/    Cardputer trainer firmware on the library
   src/gateway/          N16R8 gateway firmware (one firmware per board type; src/node/ comes in step 2c)
   src/native/           placeholder program, so `pio run` on the PC builds without ESP32 headers
@@ -46,14 +46,21 @@ Steps follow `Artificial Neural Network/ESP32-S3/README.md`.
 - [ ] c. Two SuperMini player nodes running the NeuroEvo library.
 - [ ] d. Node ESP-NOW: send moves to the gateway (sequence numbers and retries).
 - [ ] e. Nodes keep learning between games.
-- [ ] f. Retro-style gateway display and hourly journal-style reports (planned: each node sends a post-tournament report; the winner's becomes a BobNet journal entry).
-- [ ] g. "Intranet café" results site: free backend (Render, Railway or Supabase) plus a GitHub Pages front end.
+- [ ] f. Retro-style gateway display and hourly journal-style reports (planned: each node sends a post-tournament report; the winner's becomes a BobNet journal entry). Ideas: prewritten sentences picked by the results (as in microcontroland) and a mood score that rises with win streaks (as in M5PORKCHOP).
+- [ ] g. "Intranet café" results site: free backend (Render, Railway or Supabase) plus a GitHub Pages front end. Idea: the gateway commits each issue straight to GitHub Pages (as microcontroland does), which may make the backend unnecessary.
 
 ### Project 2: Bobiverse probes
-- [ ] 9-6-3 probe network and simulator (two inputs still to be chosen).
+- [ ] 9-6-3 probe network and simulator (two inputs still to be chosen). Roadmap in the Von-Neumann-probe-Bobiverse- repo; the bobiverse-map fork is a possible BobNet site base.
 
 ### Project 3: NDT
 - [ ] Feasibility study (image format, defect classes, labelled data, required accuracy).
+
+## Ideas and references
+`doc/ideas-from-related-repos.md` maps Karl's related GitHub repos and forks to each step, with what to borrow. Highlights:
+- **microcontroland** is the closest existing model: an N16R8 gateway and S3 nodes over ESP-NOW, an hourly TICK, small networks on each node, and a nightly newspaper the gateway publishes to GitHub Pages.
+- **ESP-NOW** (steps b, d): encrypted unicast and chunked transfers with CRC32 and ACK, from M5PORKCHOP's PigSync.
+- **Gateway display** (step a): androidcrypto's dev board guide uses the same pins; keep its potentiometer and DHT11 jumpers off GPIO 1 and 2.
+- These are ideas only. Each is decided when its step starts.
 
 ## Build and test
 ```
