@@ -148,7 +148,7 @@ pio --version
 
 Do these in order. Run commands in the VS Code terminal (Ctrl+`), which is already inside the box and in the NeuroEvo folder.
 
-Results on Karl's Deck, 2026-12-05: T1, T2, T3 and T4 passed.
+Results on Karl's Deck, 2026-12-05: T1 to T6 passed (flash and serial monitor work from the box).
 
 - [ ] **T1 Native tests.** `pio test -e native`. Expect 5 suites (engine, gateway, link, reference_match, tictactoe) and **45/45 passed**, the same as on the PC.
 - [ ] **T2 Cardputer build.** `pio run -e cardputer_ttt`. The first build downloads the ESP32 toolchain (about 1 GB, can take 10+ minutes). Expect `SUCCESS` with RAM about 110 KB and flash about 535 KB.
