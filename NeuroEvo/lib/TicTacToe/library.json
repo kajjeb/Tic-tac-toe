@@ -1,0 +1,6 @@
+{
+  "name": "TicTacToe",
+  "version": "0.1.0",
+  "description": "Tic-Tac-Toe rules, solver, exact fitness and curriculum on the NeuroEvo engine",
+  "dependencies": { "NeuroEvo": "*" }
+}

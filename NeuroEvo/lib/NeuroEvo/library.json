@@ -1,0 +1,5 @@
+{
+  "name": "NeuroEvo",
+  "version": "0.1.0",
+  "description": "Hardware-free neuroevolution of small int8 networks: genome, MLP, (mu+lambda) evolution, persistence"
+}
