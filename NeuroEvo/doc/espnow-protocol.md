@@ -4,7 +4,7 @@ Messages between the gateway (ESP32-S3 N16R8) and the two player nodes (ESP32-S3
 Code: `lib/TttLink/src/TttMessages.h` (layouts, encode, decode) and `lib/TttLink/src/Reliable.h` (retries, duplicates).
 Tests: `test/test_link/` (`pio test -e native -f test_link`).
 
-Items marked **(guess)** are first choices to be checked on the boards. Items marked **(open)** wait for Karl's decision.
+Items marked **(guess)** are first choices to be checked on the boards. Items marked **(confirmed)** were approved by Karl on 2026-12-05. Items marked **(open)** wait for Karl's decision.
 
 ## Ground rules
 
@@ -110,7 +110,7 @@ ESP-NOW loses packets, and its own delivery callback only says the radio heard t
 
 ## A tournament, end to end
 
-1. Boot: each node broadcasts a StatusReport. The gateway answers with an Ack, adds the node as an ESP-NOW peer, and the node learns the gateway's MAC from that Ack. **(guess: discovery by broadcast, so no MAC addresses are hard-coded)**
+1. Boot: each node broadcasts a StatusReport. The gateway answers with an Ack, adds the node as an ESP-NOW peer, and the node learns the gateway's MAC from that Ack. **(confirmed: discovery by broadcast, so no MAC addresses are hard-coded)** The broadcast also finds the gateway's channel, see WiFi channel.
 2. Between tournaments the nodes train and report status every 30 s. The gateway shows it.
 3. At the TICK (for example on the hour) the gateway sends ModeCommand(play) to both nodes and waits for both Acks.
 4. Each game: the gateway picks who plays X (alternating, so both sides are played equally), then sends MoveRequest to the side to move, gets a MoveReply, checks it, applies it and Acks it with the result and next turn. Repeat until the game ends.
@@ -120,12 +120,21 @@ ESP-NOW loses packets, and its own delivery callback only says the radio heard t
 ## Refereeing
 
 - The gateway owns the board. A node only proposes a cell.
-- A MoveReply for another game or ply gets Ack code 2 (stale) and changes nothing. One that arrives from the wrong node, or names a taken cell, gets code 1 (illegal) **(guess: the mover loses the game; a trained network masks taken cells, so this means a bug)**.
-- A node that does not answer after 5 tries loses that game **(guess)**. If it misses several in a row the gateway can stop the tournament.
+- A MoveReply for another game or ply gets Ack code 2 (stale) and changes nothing. One that arrives from the wrong node, or names a taken cell, gets code 1 (illegal) and the mover loses the game **(confirmed)**. A trained network masks taken cells, so this means a bug.
+- A node that does not answer after 5 tries loses that game **(confirmed)**. If it misses several in a row the gateway can stop the tournament.
 
 ## WiFi channel
 
-Both sides use the same fixed channel, 1 **(guess)**. If the gateway later joins WiFi for the results site (step g), ESP-NOW must use the access point's channel, and the nodes must follow it: either set the same channel on both or have the nodes scan for the gateway.
+ESP-NOW and WiFi share one radio, so they always use the same channel. When the gateway joins the router, the router's channel becomes the ESP-NOW channel too. The nodes do not join WiFi, so they must find that channel.
+
+The gateway reports to the website once an hour the way Karl's earlier gateway code does: switch to `WIFI_AP_STA`, join the router (with a timeout), POST the JSON, disconnect, back to `WIFI_STA`. Fitted to this protocol:
+
+- **Gateway, at boot:** join the router once to learn its channel, then stay on that channel for ESP-NOW (`esp_wifi_set_channel`). Without a router (no credentials, or the join times out) use channel 1. **(guess)**
+- **Nodes:** find the gateway by channel scan. Broadcast the boot StatusReport on channel 1, wait for the Ack, and if none comes try channels 2 to 13. Keep the channel that answered in NVS and try it first at the next boot. No message format change is needed. **(guess)**
+- **Lost gateway:** if a node's messages fail 5 tries in a row, three times running, it scans again **(guess)**. This also covers a router that changed channel.
+- **When to upload:** right after a tournament ends and the nodes are back in training. During the upload (a few seconds, up to about 10 s with the 20 x 500 ms join timeout) the gateway does not answer, so only status reports are lost, and nodes simply send the next one 30 s later. Never upload during a tournament.
+- **After the upload:** `WiFi.disconnect(true)` switches the WiFi driver off, which can stop ESP-NOW or reset the channel. Use `WiFi.disconnect(false)` and stay in `WIFI_STA`, or re-run `esp_now_init` and re-add the peers afterwards. Check on the board that ESP-NOW still works after the first upload. **(guess)**
+- **If the router's channel changed** since boot, the gateway's channel moves with it and the nodes rescan (previous point but one). The gateway can also refuse to join a router on a different channel and wait for the next hour; choose on the board.
 
 ## Open questions
 
