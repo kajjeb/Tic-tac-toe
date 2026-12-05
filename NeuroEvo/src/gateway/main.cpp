@@ -224,6 +224,9 @@ void setup() {
     }
     redrawAll();
     nextDemoMs = millis() + kDemoMoveMs;
+    // The pio env is based on the 8 MB DevKitC board definition; these show the N16R8 settings took.
+    Serial.printf("gateway: flash %u MB, PSRAM %u KB\n", (unsigned)(ESP.getFlashChipSize() >> 20),
+                  (unsigned)(ESP.getPsramSize() >> 10));
     Serial.println("gateway: display up; DEMO mode. Tap MODE for TOUCH.");
 }
 
