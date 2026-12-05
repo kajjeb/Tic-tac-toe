@@ -11,14 +11,16 @@ Neuroevolution of small integer neural networks on ESP32, starting from a Tic-Ta
 ```
 NeuroEvo/
   README.md
-  HANDOFF.md            full background and decisions (export of the handoff doc)
+  Handoff.md            full background and decisions (export of the handoff doc)
   platformio.ini
   lib/NeuroEvo/src/     engine: Rng.h, Genome.h, Mlp.h, Evolution.h, Persistence.h/.cpp
   lib/TicTacToe/src/    rules, solver, exact fitness, curriculum (hardware-free)
   lib/TttLink/src/      ESP-NOW messages for project 1 and retry helpers (hardware-free)
   doc/                  specs (espnow-protocol.md)
   src/cardputer_ttt/    Cardputer trainer firmware on the library
-  test/                 native (PC) tests; test/mocks has the Arduino, M5Cardputer and Preferences stand-ins
+  src/native/           placeholder program, so `pio run` on the PC builds without ESP32 headers
+  test/                 native (PC) tests: test_engine, test_tictactoe, test_reference_match, test_link
+  test/mocks/           PC stand-ins for Arduino (incl. ESP, Serial), M5Cardputer and Preferences
   reference/
     TicTacToe_ANN_M5StackV3_learning.ino    the working Cardputer sketch
 ```
@@ -28,20 +30,21 @@ NeuroEvo/
 ### Step 0: engine (done)
 - [x] Cardputer sketch trains to about 4-10 percent loss against a perfect player and about 87-93 percent expected score against random (simulated; about 1.4 generations/s on the device).
 - [x] Engine extracted into `lib/NeuroEvo/` (Tic-Tac-Toe rules and fitness in `lib/TicTacToe/`).
-- [x] 24 native tests pass on the PC (`pio test -e native`).
+- [x] Native tests pass on the PC: 34 in all (engine 12, Tic-Tac-Toe 9, sketch comparison 3, ESP-NOW link 10).
 - [x] `src/cardputer_ttt/` is bit-identical to the sketch for a given seed.
-- [x] Runs on the Cardputer at about 7.4 generations/s in phase 1 (defence) and about 2.5 in phase 2 (the sketch did about 1.4). Screen layout correct with `DISPLAY_ROTATION` 0.
-- [x] Free RAM at run time (training, before any benchmark): heap 302 KB total, 257 KB free, lowest 251 KB, largest block 208 KB; loop task stack 4.0 KB of 8 KB never used. Logged as `[mem]` on USB serial every 10 s.
+- [x] Runs on the Cardputer at about 7.4 generations/s in phase 1 (defence) and about 2.5 in phase 2 (the sketch did about 1.4). Screen layout correct with `DISPLAY_ROTATION` 0. Keys: W train/watch, B benchmark, S save, R R reset.
+- [x] Champion saved to NVS (namespace `ttt_v4`) at most every 30 s after an improvement and at once on the phase change; a v3 sketch champion is imported on first boot.
+- [x] Free RAM at run time (training, before any benchmark): heap 302 KB total, 257 KB free, lowest 251 KB, largest block 208 KB; loop task stack 4.0 KB of 8 KB never used. Logged as `[mem]` on USB serial every 10 s (needs `-DARDUINO_USB_CDC_ON_BOOT=1`, set in platformio.ini).
 
 ### Project 1: Tic-Tac-Toe nodes and gateway
 Steps follow `Artificial Neural Network/ESP32-S3/README.md`.
-- [x] ESP-NOW message spec: `doc/espnow-protocol.md`, code in `lib/TttLink/` (10 native tests). Open questions listed there.
+- [x] ESP-NOW message spec: `doc/espnow-protocol.md`, code in `lib/TttLink/` (5 message types, sequence numbers and retries, tested over a simulated lossy link). Decided with Karl: nodes found by broadcast at boot; an illegal or missing move loses the game; status reports on a timer; end-of-game notices and the tournament summary on by default (a gateway setting can turn them off). Still to check on the boards: retry timing, channel scan, ESP-NOW after the hourly WiFi upload.
 - [ ] a. Gateway display: board and stats on the 2.8" ILI9341 screen with XPT2046 touch (display and touch on separate SPI buses).
 - [ ] b. Gateway ESP-NOW: receive moves, reply with next turn and result.
 - [ ] c. Two SuperMini player nodes running the NeuroEvo library.
 - [ ] d. Node ESP-NOW: send moves to the gateway (sequence numbers and retries).
 - [ ] e. Nodes keep learning between games.
-- [ ] f. Retro-style gateway display and hourly journal-style reports.
+- [ ] f. Retro-style gateway display and hourly journal-style reports (planned: each node sends a post-tournament report; the winner's becomes a BobNet journal entry).
 - [ ] g. "Intranet café" results site: free backend (Render, Railway or Supabase) plus a GitHub Pages front end.
 
 ### Project 2: Bobiverse probes
@@ -52,9 +55,12 @@ Steps follow `Artificial Neural Network/ESP32-S3/README.md`.
 
 ## Build and test
 ```
-pio test -e native        # PC tests: engine, Tic-Tac-Toe, and the sketch-vs-library comparison
-pio run -e cardputer_ttt -t upload
+pio test -e native                  # PC tests (VS Code: the flask "Test" button)
+pio test -e native -f test_link     # one test folder only
+pio run -e cardputer_ttt -t upload  # build and flash the Cardputer
+pio device monitor                  # USB serial log
 ```
+`native` is the default environment. A plain `pio run` (the VS Code Build button) only builds the placeholder in `src/native/`; it does not run the tests. Pick `env:cardputer_ttt` in the status bar to build or flash the Cardputer.
 
 ## Next step
-Project 1, step a/b: write the ESP-NOW message spec (move request, move reply, status report, mode command, acknowledgement; sequence numbers and retries; 250-byte payload limit) and bring up the gateway display.
+Project 1: step a (gateway display on the 2.8" ILI9341 with XPT2046 touch) or step b (gateway ESP-NOW on `lib/TttLink`). Both need a new N16R8 gateway environment in platformio.ini.
