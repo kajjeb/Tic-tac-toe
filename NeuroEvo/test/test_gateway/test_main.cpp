@@ -75,25 +75,60 @@ static void test_names_are_truncated_safely() {
     TEST_ASSERT_EQUAL_STRING("AVeryLongPl", m.name(0));
 }
 
-static void test_touch_calibration_maps_corners_and_clamps() {
+static void test_touch_calibration_maps_edges_and_clamps() {
     TouchCal cal;
+    cal.swapXY = false;
+    cal.xAt0 = 200; cal.xAtMax = 3900;
+    cal.yAt0 = 3900; cal.yAtMax = 200;         // Y runs backwards
     int x, y;
-    cal.map(200, 200, x, y);
+    cal.map(200, 3900, x, y);
     TEST_ASSERT_EQUAL(0, x);
     TEST_ASSERT_EQUAL(0, y);
-    cal.map(3900, 3900, x, y);
+    cal.map(3900, 200, x, y);
     TEST_ASSERT_EQUAL(319, x);
     TEST_ASSERT_EQUAL(239, y);
-    cal.map(50, 4095, x, y);                   // beyond the measured range
+    cal.map(50, 0, x, y);                      // beyond the range: clamped
     TEST_ASSERT_EQUAL(0, x);
     TEST_ASSERT_EQUAL(239, y);
+    cal.swapXY = true;                         // the chip's Y reading now drives screen X
+    cal.map(3900, 200, x, y);
+    TEST_ASSERT_EQUAL(0, x);
+    TEST_ASSERT_EQUAL(0, y);
+}
 
-    cal.swapXY = true;
-    cal.invertX = true;
-    cal.rawXMin = 100;                         // raw X now drives screen Y
-    cal.map(100, 200, x, y);
-    TEST_ASSERT_EQUAL(319, x);
-    TEST_ASSERT_EQUAL(0, y);
+// A made-up panel: screen X comes from the chip's Y reading, backwards;
+// screen Y from the chip's X reading. Raw readings for a screen point:
+static void fakePanel(int sx, int sy, int& rawX, int& rawY) {
+    rawY = 3860 - sx * (3860 - 365) / 319;
+    rawX = 408 + sy * (3741 - 408) / 239;
+}
+
+static void test_three_tap_calibration_recovers_the_panel() {
+    CalTargets t = calTargets(320, 240);
+    int rx[3], ry[3];
+    for (int i = 0; i < 3; i++) fakePanel(t.x[i], t.y[i], rx[i], ry[i]);
+    TouchCal cal;
+    TEST_ASSERT_TRUE(calibrateTouch(rx, ry, 320, 240, cal));
+    TEST_ASSERT_TRUE(cal.swapXY);
+    const int pts[5][2] = {{0, 0}, {319, 239}, {160, 120}, {300, 10}, {12, 230}};
+    for (auto& p : pts) {
+        int rawX, rawY, x, y;
+        fakePanel(p[0], p[1], rawX, rawY);
+        cal.map(rawX, rawY, x, y);
+        TEST_ASSERT_INT_WITHIN(2, p[0], x);
+        TEST_ASSERT_INT_WITHIN(2, p[1], y);
+    }
+}
+
+static void test_bad_calibration_taps_are_refused() {
+    TouchCal cal;
+    cal.xAt0 = 1234;                           // marker: must stay untouched
+    int same[3] = {2000, 2000, 2000};
+    TEST_ASSERT_FALSE(calibrateTouch(same, same, 320, 240, cal));
+    // across and down both moved the same raw axis: cannot be a real panel
+    int rx[3] = {400, 3700, 3700}, ry[3] = {400, 420, 380};
+    TEST_ASSERT_FALSE(calibrateTouch(rx, ry, 320, 240, cal));
+    TEST_ASSERT_EQUAL(1234, cal.xAt0);
 }
 
 static void test_tap_fires_once_per_press() {
@@ -176,7 +211,9 @@ int main() {
     RUN_TEST(test_match_scores_a_win_for_the_right_player);
     RUN_TEST(test_match_rejects_bad_moves_and_counts_draws);
     RUN_TEST(test_names_are_truncated_safely);
-    RUN_TEST(test_touch_calibration_maps_corners_and_clamps);
+    RUN_TEST(test_touch_calibration_maps_edges_and_clamps);
+    RUN_TEST(test_three_tap_calibration_recovers_the_panel);
+    RUN_TEST(test_bad_calibration_taps_are_refused);
     RUN_TEST(test_tap_fires_once_per_press);
     RUN_TEST(test_cell_and_button_hit_tests);
     RUN_TEST(test_layout_fits_the_screen);

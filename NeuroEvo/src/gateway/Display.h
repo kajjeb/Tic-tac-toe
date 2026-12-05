@@ -1,8 +1,8 @@
 #pragma once
 // ILI9341 2.8" panel on the N16R8 gateway, driven by LovyanGFX on the SPI2
 // bus. Pins come from the AliExpress buyer comment quoted in
-// "Artificial Neural Network/ESP32-S3/README.md". Settings marked GUESS are
-// first choices: check them on the board.
+// "Artificial Neural Network/ESP32-S3/README.md" and match androidcrypto's
+// TFT_eSPI setup for this board (Setup802 in kajjeb/ESP32_S3_Development_Board_Ultimate_Guide).
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
 
@@ -41,8 +41,10 @@ public:
             cfg.panel_height = 320;
             cfg.offset_rotation = 0;
             cfg.readable = true;
-            cfg.invert = false;      // GUESS: if black shows as white, set true
-            cfg.rgb_order = false;   // GUESS: if red and blue are swapped, set true
+            // Setup802 sets neither inversion nor colour order, so this panel
+            // runs with the ILI9341 defaults: no inversion, BGR (rgb_order false).
+            cfg.invert = false;
+            cfg.rgb_order = false;
             cfg.bus_shared = false;  // touch is on its own pins, not this bus
             panel_.config(cfg);
         }

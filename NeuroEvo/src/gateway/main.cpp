@@ -4,10 +4,13 @@
 //   DEMO  : the built-in heuristic and random players play each other
 //   TOUCH : tap a cell to play the side to move (both sides by hand)
 // Buttons: NEW starts a new game, MODE switches DEMO / TOUCH.
-// Serial (115200) prints raw touch values for calibration and each result.
+// Touch calibration (three taps on crosshairs) runs on the first boot, or
+// when the screen is held while the board starts; it is saved in flash.
+// Serial (115200) prints every tap (raw and screen) and each result.
 #include <Arduino.h>
 #include <GatewayUi.h>
 #include <NeuroEvo.h>
+#include <Preferences.h>
 #include <TicTacToe.h>
 #if __has_include(<esp_random.h>)
 #include <esp_random.h>
@@ -16,11 +19,12 @@
 #include "Display.h"
 #include "Xpt2046.h"
 
-// Landscape, 320x240. GUESS: 1 or 3 depending on how the panel is mounted;
-// pick the one where the text reads the right way up.
+// Landscape, 320x240. GUESS: 1 or 3. androidcrypto's sketches run this board
+// upright in portrait with rotation 2, so landscape is 1 or 3 depending on
+// which way the board is turned. Touch needs no change: calibration follows.
 #define DISPLAY_ROTATION 1
 
-// Touch pins from the buyer comment (separate bus, bit-banged).
+// Touch pins from the buyer comment and androidcrypto's sketches (own bus, bit-banged here).
 namespace tpins {
 constexpr int kClk = 42, kCs = 1, kDin = 2, kDout = 41;
 }
@@ -36,17 +40,95 @@ static gwui::TapDetector taps;
 static gwui::Match match("Vegeta", "Goku");
 static neuroevo::Rng rng;
 
-static gwui::TouchCal makeTouchCal() {
-    gwui::TouchCal cal;   // raw range 200..3900 from the buyer comment
-    // GUESS for DISPLAY_ROTATION 1: the panel's long side is the touch's Y
-    // axis. If taps land in the wrong place, touch the four corners, read the
-    // raw values on the serial monitor and adjust these.
-    cal.swapXY = true;
-    cal.invertX = false;
-    cal.invertY = false;
-    return cal;
+static const char* kCalNamespace = "gw_touch";
+// One calibration per rotation: turning the screen changes which raw axis is which.
+#define CAL_KEY_FOR(r) "cal" #r
+#define CAL_KEY_EXPAND(r) CAL_KEY_FOR(r)
+static const char* kCalKey = CAL_KEY_EXPAND(DISPLAY_ROTATION);
+static gwui::TouchCal touchCal;   // replaced by the saved or new calibration in setup()
+
+// ---------------------------------------------------------------------------
+// Touch calibration
+
+static bool loadTouchCal() {
+    Preferences p;
+    if (!p.begin(kCalNamespace, true)) return false;
+    gwui::TouchCal c;
+    bool ok = p.getBytesLength(kCalKey) == sizeof c && p.getBytes(kCalKey, &c, sizeof c) == sizeof c;
+    p.end();
+    // a save from another rotation or an older layout does not fit: recalibrate
+    if (!ok || !c.plausible() || c.width != lcd.width() || c.height != lcd.height()) return false;
+    touchCal = c;
+    return true;
 }
-static const gwui::TouchCal touchCal = makeTouchCal();
+
+static void saveTouchCal() {
+    Preferences p;
+    if (!p.begin(kCalNamespace, false)) return;
+    p.putBytes(kCalKey, &touchCal, sizeof touchCal);
+    p.end();
+}
+
+// Waits for one firm press and returns its averaged raw position. Samples
+// from the first and last moments of a press are the noisiest, so the
+// middle of the press is used.
+static void waitPressRaw(int& rawX, int& rawY) {
+    for (;;) {
+        long sx = 0, sy = 0;
+        int n = 0, rx, ry, z;
+        while (!touch.read(rx, ry, z)) delay(10);
+        delay(60);   // let the finger settle
+        while (touch.read(rx, ry, z)) {
+            if (n < 32) { sx += rx; sy += ry; n++; }
+            delay(10);
+        }
+        delay(150);   // released: wait out the bounce
+        if (n >= 4) {
+            rawX = (int)(sx / n);
+            rawY = (int)(sy / n);
+            return;
+        }
+    }
+}
+
+static void drawCrosshair(int x, int y, uint16_t c) {
+    lcd.drawFastHLine(x - 12, y, 25, c);
+    lcd.drawFastVLine(x, y - 12, 25, c);
+    lcd.drawCircle(x, y, 6, c);
+}
+
+static void runTouchCalibration() {
+    gwui::CalTargets t = gwui::calTargets(lcd.width(), lcd.height());
+    for (;;) {
+        int rx[3], ry[3];
+        lcd.fillScreen(TFT_BLACK);
+        lcd.setTextSize(2);
+        lcd.setTextColor(TFT_WHITE);
+        lcd.setCursor(40, 100);
+        lcd.print("Touch calibration");
+        lcd.setTextSize(1);
+        lcd.setCursor(40, 124);
+        lcd.print("Tap the centre of each cross.");
+        for (int i = 0; i < 3; i++) {
+            drawCrosshair(t.x[i], t.y[i], TFT_YELLOW);
+            waitPressRaw(rx[i], ry[i]);
+            Serial.printf("cal point %d (%d,%d): raw %d,%d\n", i, t.x[i], t.y[i], rx[i], ry[i]);
+            drawCrosshair(t.x[i], t.y[i], TFT_DARKGREY);
+        }
+        if (gwui::calibrateTouch(rx, ry, lcd.width(), lcd.height(), touchCal)) break;
+        lcd.setTextColor(TFT_RED);
+        lcd.setCursor(40, 140);
+        lcd.print("Taps did not make sense, again...");
+        Serial.println("cal: rejected, retrying");
+        delay(1500);
+    }
+    saveTouchCal();
+    Serial.printf("cal saved: swapXY %d  x %d..%d  y %d..%d\n", touchCal.swapXY, touchCal.xAt0, touchCal.xAtMax,
+                  touchCal.yAt0, touchCal.yAtMax);
+}
+
+// ---------------------------------------------------------------------------
+// Game screen
 
 static bool demoMode = true;
 static uint32_t nextDemoMs = 0, lastTouchMs = 0;
@@ -126,6 +208,20 @@ void setup() {
     lcd.setBrightness(200);
     touch.begin();
     rng.reseed(esp_random());
+
+    int rx, ry, z;
+    bool held = touch.read(rx, ry, z);   // finger on the screen at power-up: recalibrate
+    if (held || !loadTouchCal()) {
+        if (held) {
+            lcd.fillScreen(TFT_BLACK);
+            lcd.setCursor(40, 110);
+            lcd.setTextColor(TFT_WHITE);
+            lcd.print("Release to calibrate");
+            while (touch.read(rx, ry, z)) delay(10);
+            delay(300);
+        }
+        runTouchCalibration();
+    }
     redrawAll();
     nextDemoMs = millis() + kDemoMoveMs;
     Serial.println("gateway: display up; DEMO mode. Tap MODE for TOUCH.");

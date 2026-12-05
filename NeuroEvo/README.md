@@ -32,7 +32,7 @@ NeuroEvo/
 ### Step 0: engine (done)
 - [x] Cardputer sketch trains to about 4-10 percent loss against a perfect player and about 87-93 percent expected score against random (simulated; about 1.4 generations/s on the device).
 - [x] Engine extracted into `lib/NeuroEvo/` (Tic-Tac-Toe rules and fitness in `lib/TicTacToe/`).
-- [x] Native tests pass on the PC: 43 in all (engine 12, Tic-Tac-Toe 9, sketch comparison 3, ESP-NOW link 10, gateway screen 9).
+- [x] Native tests pass on the PC: 45 in all (engine 12, Tic-Tac-Toe 9, sketch comparison 3, ESP-NOW link 10, gateway screen 11).
 - [x] `src/cardputer_ttt/` is bit-identical to the sketch for a given seed.
 - [x] Runs on the Cardputer at about 7.4 generations/s in phase 1 (defence) and about 2.5 in phase 2 (the sketch did about 1.4). Screen layout correct with `DISPLAY_ROTATION` 0. Keys: W train/watch, B benchmark, S save, R R reset.
 - [x] Champion saved to NVS (namespace `ttt_v4`) at most every 30 s after an improvement and at once on the phase change; a v3 sketch champion is imported on first boot.
@@ -41,7 +41,7 @@ NeuroEvo/
 ### Project 1: Tic-Tac-Toe nodes and gateway
 Steps follow `Artificial Neural Network/ESP32-S3/README.md`.
 - [x] ESP-NOW message spec: `doc/espnow-protocol.md`, code in `lib/TttLink/` (5 message types, sequence numbers and retries, tested over a simulated lossy link). Decided with Karl: nodes found by broadcast at boot; an illegal or missing move loses the game; status reports on a timer; end-of-game notices and the tournament summary on by default (a gateway setting can turn them off). Still to check on the boards: retry timing, channel scan, ESP-NOW after the hourly WiFi upload.
-- [ ] a. Gateway display: board and stats on the 2.8" ILI9341 screen with XPT2046 touch (display and touch on separate SPI buses). Written (`src/gateway/`, `lib/GatewayUi/`, `doc/gateway-display.md`) with DEMO and TOUCH stand-in players; not yet checked on the board (rotation, colours and touch calibration are guesses).
+- [ ] a. Gateway display: board and stats on the 2.8" ILI9341 screen with XPT2046 touch (display and touch on separate SPI buses). Written (`src/gateway/`, `lib/GatewayUi/`, `doc/gateway-display.md`) with DEMO and TOUCH stand-in players; not yet checked on the board (rotation and touch pressure still to check; touch is calibrated on the device).
 - [ ] b. Gateway ESP-NOW: receive moves, reply with next turn and result.
 - [ ] c. Two SuperMini player nodes running the NeuroEvo library.
 - [ ] d. Node ESP-NOW: send moves to the gateway (sequence numbers and retries).

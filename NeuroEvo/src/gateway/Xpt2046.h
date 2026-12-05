@@ -19,9 +19,10 @@ public:
     }
 
     // Raw 12-bit X, Y and a pressure value; returns true if pressed.
-    // GUESS: threshold 400 is a common value for these panels; print z on
-    // the serial monitor while touching if taps are missed or phantom.
-    bool read(int& rawX, int& rawY, int& z, int threshold = 400) {
+    // Threshold 300 is the XPT2046_Touchscreen library's; on this board a
+    // finger reads about 400..2500 (androidcrypto's calibration log), and the
+    // serial log prints z with every tap if this needs tuning.
+    bool read(int& rawX, int& rawY, int& z, int threshold = 300) {
         digitalWrite(cs_, LOW);
         int z1 = transfer(0xB0), z2 = transfer(0xC0);
         z = z1 + 4095 - z2;
