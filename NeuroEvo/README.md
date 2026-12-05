@@ -15,6 +15,8 @@ NeuroEvo/
   platformio.ini
   lib/NeuroEvo/src/     engine: Rng.h, Genome.h, Mlp.h, Evolution.h, Persistence.h/.cpp
   lib/TicTacToe/src/    rules, solver, exact fitness, curriculum (hardware-free)
+  lib/TttLink/src/      ESP-NOW messages for project 1 and retry helpers (hardware-free)
+  doc/                  specs (espnow-protocol.md)
   src/cardputer_ttt/    Cardputer trainer firmware on the library
   test/                 native (PC) tests; test/mocks has the Arduino, M5Cardputer and Preferences stand-ins
   reference/
@@ -33,6 +35,7 @@ NeuroEvo/
 
 ### Project 1: Tic-Tac-Toe nodes and gateway
 Steps follow `Artificial Neural Network/ESP32-S3/README.md`.
+- [x] ESP-NOW message spec: `doc/espnow-protocol.md`, code in `lib/TttLink/` (10 native tests). Open questions listed there.
 - [ ] a. Gateway display: board and stats on the 2.8" ILI9341 screen with XPT2046 touch (display and touch on separate SPI buses).
 - [ ] b. Gateway ESP-NOW: receive moves, reply with next turn and result.
 - [ ] c. Two SuperMini player nodes running the NeuroEvo library.
