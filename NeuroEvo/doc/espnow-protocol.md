@@ -4,7 +4,7 @@ Messages between the gateway (ESP32-S3 N16R8) and the two player nodes (ESP32-S3
 Code: `lib/TttLink/src/TttMessages.h` (layouts, encode, decode) and `lib/TttLink/src/Reliable.h` (retries, duplicates).
 Tests: `test/test_link/` (`pio test -e native -f test_link`).
 
-Items marked **(guess)** are first choices to be checked on the boards. Items marked **(confirmed)** were approved by Karl on 2026-12-05. 
+Items marked **(guess)** are first choices to be checked on the boards. Items marked **(confirmed)** were approved by Karl on 2026-12-05.
 
 ## Ground rules
 
