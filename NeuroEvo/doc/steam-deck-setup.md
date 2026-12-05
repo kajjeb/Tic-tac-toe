@@ -172,6 +172,8 @@ Tell Claude in the thread which ones passed and paste any error.
 | Squares instead of letters (SteamOS apps or box apps) | The two systems shared one font cache. Do the font step at the end of 2.2, then in a **SteamOS** Konsole: `rm -rf ~/.cache/fontconfig && fc-cache -r && distrobox enter dev -- fc-cache -r`, and log out of desktop mode and back in. |
 | Disk full | The ESP32 toolchains need about 3 GB in `~/.platformio`. `pio system prune` clears old ones. |
 
+| `Please specify upload_port` | The port was missing or wrong. A `*` only works with the full folder: `/dev/serial/by-id/usb-Espressif*`. |
+| Warning `Please install 99-platformio-udev.rules` | Harmless: pio checks the box's `/etc`, but the rule that counts is on SteamOS (1.2). To silence it, in the box: `sudo mkdir -p /etc/udev/rules.d && sudo cp /run/host/etc/udev/rules.d/99-platformio-udev.rules /etc/udev/rules.d/`. |
 | Not sure which port is the Cardputer | The Deck's controller is always one of the `/dev/ttyACM*` ports. Run `ls /dev/serial/by-id/` and use the `usb-Espressif...` entry. |
 
 ## Port names: PC vs Deck
