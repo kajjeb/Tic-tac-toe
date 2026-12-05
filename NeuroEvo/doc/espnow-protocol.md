@@ -134,7 +134,7 @@ The gateway reports to the website once an hour the way Karl's earlier gateway c
 - **Lost gateway:** if a node's messages fail 5 tries in a row, three times running, it scans again **(guess)**. This also covers a router that changed channel.
 - **When to upload:** right after a tournament ends and the nodes are back in training. During the upload (a few seconds, up to about 10 s with the 20 x 500 ms join timeout) the gateway does not answer, so only status reports are lost, and nodes simply send the next one 30 s later. Never upload during a tournament.
 - **After the upload:** `WiFi.disconnect(true)` switches the WiFi driver off, which can stop ESP-NOW or reset the channel. Use `WiFi.disconnect(false)` and stay in `WIFI_STA`, or re-run `esp_now_init` and re-add the peers afterwards. Check on the board that ESP-NOW still works after the first upload. **(guess)**
-- **If the router's channel changed** since boot, the gateway's channel moves with it and the nodes rescan (previous point but one). The gateway can also refuse to join a router on a different channel and wait for the next hour; choose on the board.
+- **If the router's channel changed** since boot, the gateway's channel moves with it and the nodes rescan (see Lost gateway). The gateway can also refuse to join a router on a different channel and wait for the next hour; choose on the board.
 
 ## Open questions
 
