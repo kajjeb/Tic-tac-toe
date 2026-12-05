@@ -148,12 +148,12 @@ pio --version
 
 Do these in order. Run commands in the VS Code terminal (Ctrl+`), which is already inside the box and in the NeuroEvo folder.
 
-Results on Karl's Deck, 2026-12-05: T1, T2, T3 and T4 passed.
+Results on Karl's Deck, 2026-12-05: T1 to T6 passed (flash and serial monitor work from the box).
 
 - [ ] **T1 Native tests.** `pio test -e native`. Expect 5 suites (engine, gateway, link, reference_match, tictactoe) and **45/45 passed**, the same as on the PC.
 - [ ] **T2 Cardputer build.** `pio run -e cardputer_ttt`. The first build downloads the ESP32 toolchain (about 1 GB, can take 10+ minutes). Expect `SUCCESS` with RAM about 110 KB and flash about 535 KB.
 - [ ] **T3 Gateway build.** `pio run -e gateway`. Expect `SUCCESS`.
-- [ ] **T4 See the Cardputer.** Plug it into the hub, then `pio device list`. The Deck's own controller is `/dev/ttyACM0`, so the Cardputer is usually `/dev/ttyACM1` (Espressif `303A:1001`). Numbers can change, so use its fixed name from `ls /dev/serial/by-id/` (the `usb-Espressif...` entry; Tab completes it). Call that PORT below. On Karl's Deck the Cardputer is `/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_B8:1F:3F:6F:E1:70-if00` (the hex part is the board's own ID, so another board gets another name). Typing `usb-Esp` and Tab fills it in.
+- [ ] **T4 See the Cardputer.** Plug it into the hub, then `pio device list`. The Deck's own controller is `/dev/ttyACM0`, so the Cardputer is usually `/dev/ttyACM1` (Espressif `303A:1001`). Numbers can change, so use its fixed name from `ls /dev/serial/by-id/` (the `usb-Espressif...` entry). Call that PORT below. On Karl's Deck the Cardputer is `/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_B8:1F:3F:6F:E1:70-if00` (the hex part is the board's own ID, so another board gets another name). Shortcut: write PORT as `/dev/serial/by-id/usb-Espressif*` and the shell fills in the full name (works while only one Espressif board is plugged in; Tab completion stumbles on the colons).
 - [ ] **T5 Flash it.** `pio run -e cardputer_ttt -t upload --upload-port PORT` (always name the port, so the controller is never flashed). Expect `Hard resetting` and the trainer starts on its screen. The champion in NVS is kept.
 - [ ] **T6 Serial monitor.** `pio device monitor -p PORT` (exit with Ctrl+C). Expect the usual training lines; generation speed should be the same as on the PC (about 7.4 gen/s phase 1, 2.5 phase 2), since that is measured on the board.
 - [ ] **T7 Git round trip.** `git pull` says up to date, and `gh auth status` says logged in.
@@ -172,6 +172,8 @@ Tell Claude in the thread which ones passed and paste any error.
 | Squares instead of letters (SteamOS apps or box apps) | The two systems shared one font cache. Do the font step at the end of 2.2, then in a **SteamOS** Konsole: `rm -rf ~/.cache/fontconfig && fc-cache -r && distrobox enter dev -- fc-cache -r`, and log out of desktop mode and back in. |
 | Disk full | The ESP32 toolchains need about 3 GB in `~/.platformio`. `pio system prune` clears old ones. |
 
+| `Please specify upload_port` | The port was missing or wrong. A `*` only works with the full folder: `/dev/serial/by-id/usb-Espressif*`. |
+| Warning `Please install 99-platformio-udev.rules` | Harmless: pio checks the box's `/etc`, but the rule that counts is on SteamOS (1.2). To silence it, in the box: `sudo mkdir -p /etc/udev/rules.d && sudo cp /run/host/etc/udev/rules.d/99-platformio-udev.rules /etc/udev/rules.d/`. |
 | Not sure which port is the Cardputer | The Deck's controller is always one of the `/dev/ttyACM*` ports. Run `ls /dev/serial/by-id/` and use the `usb-Espressif...` entry. |
 
 ## Port names: PC vs Deck
