@@ -1,6 +1,6 @@
 # Neuroevolution on ESP32: Handoff
 
-Dec 4, 2026 · @Karl Jauvin
+Dec 4, 2026 · @kajjeb
 
 ## Summary
 
